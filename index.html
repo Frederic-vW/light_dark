@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grayscale Threshold Viewer</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0f172a;
+      --panel: #111827;
+      --panel-border: #334155;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --accent: #60a5fa;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background: linear-gradient(180deg, #0b1220 0%, #111827 100%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .app {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.9rem;
+    }
+
+    .subtitle {
+      margin: 0 0 24px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+      align-items: end;
+    }
+
+    .control-card {
+      background: rgba(17, 24, 39, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 14px;
+      padding: 16px;
+      backdrop-filter: blur(6px);
+    }
+
+    label {
+      display: block;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    input[type="file"],
+    input[type="range"] {
+      width: 100%;
+    }
+
+    .threshold-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .threshold-value {
+      min-width: 44px;
+      text-align: center;
+      font-weight: 700;
+      color: var(--accent);
+      background: rgba(96, 165, 250, 0.12);
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .panels {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .panel {
+      background: rgba(17, 24, 39, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 16px;
+      padding: 14px;
+      min-width: 0;
+    }
+
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+    }
+
+    .panel p {
+      margin: 0 0 12px;
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.4;
+      min-height: 2.6em;
+    }
+
+    .canvas-wrap {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background:
+        linear-gradient(45deg, #1f2937 25%, transparent 25%),
+        linear-gradient(-45deg, #1f2937 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1f2937 75%),
+        linear-gradient(-45deg, transparent 75%, #1f2937 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--panel-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+
+    .hint {
+      margin-top: 20px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .picker-card {
+      margin-bottom: 24px;
+    }
+
+    .picker-header {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 16px;
+    }
+
+    .picker-coords {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.9rem;
+    }
+
+    .coord-box {
+      display: inline-block;
+      min-width: 4ch;
+      text-align: right;
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: rgba(148, 163, 184, 0.12);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .picker-grid div {
+      background: rgba(148, 163, 184, 0.08);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      cursor: crosshair;
+    }
+
+    .crosshair-v,
+    .crosshair-h {
+      position: absolute;
+      pointer-events: none;
+      display: none;
+      background: rgba(96, 165, 250, 0.85);
+      z-index: 2;
+    }
+
+    .crosshair-v {
+      top: 0;
+      bottom: 0;
+      width: 1px;
+    }
+
+    .crosshair-h {
+      left: 0;
+      right: 0;
+      height: 1px;
+    }
+
+    @media (max-width: 980px) {
+      .panels {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>Grayscale Threshold Viewer</h1>
+    <p class="subtitle">
+      Upload an image, convert it to 8-bit grayscale, and compare two threshold-clamped variants side-by-side.
+    </p>
+
+    <section class="controls">
+      <div class="control-card">
+        <label for="imageInput">Image file</label>
+        <input id="imageInput" type="file" accept="image/*" />
+      </div>
+
+      <div class="control-card">
+        <label for="thresholdSlider">Threshold</label>
+        <div class="threshold-row">
+          <input id="thresholdSlider" type="range" min="0" max="255" step="1" value="128" />
+          <div id="thresholdValue" class="threshold-value">128</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="control-card picker-card">
+      <div class="picker-header">
+        <label>Pixel picker</label>
+        <div class="picker-coords">
+          <span>X:</span>
+          <span id="pixelX" class="coord-box">-</span>
+          <span>Y:</span>
+          <span id="pixelY" class="coord-box">-</span>
+        </div>
+      </div>
+      <div class="hint">Move over any image to inspect the corresponding pixel in all three panels.</div>
+    </section>
+
+    <section class="panels">
+      <article class="panel">
+        <h2>1. 8-bit grayscale</h2>
+        <p>Original image converted to grayscale values from 0 to 255.</p>
+        <p><strong>Value:</strong> <span id="graySample">-</span></p>
+        <div class="canvas-wrap" data-canvas-wrap="gray">
+          <div class="crosshair-v"></div>
+          <div class="crosshair-h"></div>
+          <canvas id="grayCanvas"></canvas>
+        </div>
+      </article>
+
+      <article class="panel">
+        <h2>2. Upper clamp</h2>
+        <p>Pixels below the threshold stay unchanged. Pixels above the threshold are set to the threshold.</p>
+        <p><strong>Value:</strong> <span id="upperSample">-</span></p>
+        <div class="canvas-wrap" data-canvas-wrap="upper">
+          <div class="crosshair-v"></div>
+          <div class="crosshair-h"></div>
+          <canvas id="upperClampCanvas"></canvas>
+        </div>
+      </article>
+
+      <article class="panel">
+        <h2>3. Lower clamp</h2>
+        <p>Pixels below the threshold are set to the threshold. Pixels above the threshold stay unchanged.</p>
+        <p><strong>Value:</strong> <span id="lowerSample">-</span></p>
+        <div class="canvas-wrap" data-canvas-wrap="lower">
+          <div class="crosshair-v"></div>
+          <div class="crosshair-h"></div>
+          <canvas id="lowerClampCanvas"></canvas>
+        </div>
+      </article>
+    </section>
+
+    <p class="hint">
+      Notes: the three canvases always use the same source dimensions, and the slider updates both thresholded views immediately.
+    </p>
+  </main>
+
+  <script>
+    const imageInput = document.getElementById('imageInput');
+    const thresholdSlider = document.getElementById('thresholdSlider');
+    const thresholdValue = document.getElementById('thresholdValue');
+
+    const grayCanvas = document.getElementById('grayCanvas');
+    const upperClampCanvas = document.getElementById('upperClampCanvas');
+    const lowerClampCanvas = document.getElementById('lowerClampCanvas');
+
+    const pixelX = document.getElementById('pixelX');
+    const pixelY = document.getElementById('pixelY');
+    const graySample = document.getElementById('graySample');
+    const upperSample = document.getElementById('upperSample');
+    const lowerSample = document.getElementById('lowerSample');
+
+    const canvasWraps = Array.from(document.querySelectorAll('.canvas-wrap'));
+
+    const grayCtx = grayCanvas.getContext('2d');
+    const upperCtx = upperClampCanvas.getContext('2d');
+    const lowerCtx = lowerClampCanvas.getContext('2d');
+
+    let grayscalePixels = null;
+    let imageWidth = 0;
+    let imageHeight = 0;
+
+    function clampUpper(value, threshold) {
+      return value > threshold ? threshold : value;
+    }
+
+    function clampLower(value, threshold) {
+      return value < threshold ? threshold : value;
+    }
+
+    function clearPicker() {
+      pixelX.textContent = '-';
+      pixelY.textContent = '-';
+      graySample.textContent = '-';
+      upperSample.textContent = '-';
+      lowerSample.textContent = '-';
+      canvasWraps.forEach((wrap) => {
+        wrap.querySelector('.crosshair-v').style.display = 'none';
+        wrap.querySelector('.crosshair-h').style.display = 'none';
+      });
+    }
+
+    function updateCrosshairs(normX, normY) {
+      canvasWraps.forEach((wrap) => {
+        const vertical = wrap.querySelector('.crosshair-v');
+        const horizontal = wrap.querySelector('.crosshair-h');
+        vertical.style.display = 'block';
+        horizontal.style.display = 'block';
+        vertical.style.left = `${normX * 100}%`;
+        horizontal.style.top = `${normY * 100}%`;
+      });
+    }
+
+    function updatePickerFromCanvasEvent(event) {
+      if (!grayscalePixels || !imageWidth || !imageHeight) {
+        return;
+      }
+
+      const rect = event.currentTarget.getBoundingClientRect();
+      const x = Math.min(Math.max(event.clientX - rect.left, 0), rect.width - 1);
+      const y = Math.min(Math.max(event.clientY - rect.top, 0), rect.height - 1);
+      const normX = rect.width <= 1 ? 0 : x / rect.width;
+      const normY = rect.height <= 1 ? 0 : y / rect.height;
+      const px = Math.min(imageWidth - 1, Math.max(0, Math.floor(normX * imageWidth)));
+      const py = Math.min(imageHeight - 1, Math.max(0, Math.floor(normY * imageHeight)));
+      const idx = py * imageWidth + px;
+      const threshold = Number(thresholdSlider.value);
+      const gray = grayscalePixels[idx];
+
+      pixelX.textContent = px;
+      pixelY.textContent = py;
+      graySample.textContent = gray;
+      upperSample.textContent = clampUpper(gray, threshold);
+      lowerSample.textContent = clampLower(gray, threshold);
+      updateCrosshairs(normX, normY);
+    }
+
+    function setCanvasSizes(width, height) {
+      [grayCanvas, upperClampCanvas, lowerClampCanvas].forEach((canvas) => {
+        canvas.width = width;
+        canvas.height = height;
+      });
+    }
+
+    function createImageDataFromGrayArray(grayArray, width, height, transformFn = null) {
+      const output = new ImageData(width, height);
+      const dest = output.data;
+
+      for (let i = 0; i < grayArray.length; i += 1) {
+        const gray = transformFn ? transformFn(grayArray[i]) : grayArray[i];
+        const idx = i * 4;
+        dest[idx] = gray;
+        dest[idx + 1] = gray;
+        dest[idx + 2] = gray;
+        dest[idx + 3] = 255;
+      }
+
+      return output;
+    }
+
+    function renderAll() {
+      if (!grayscalePixels) {
+        return;
+      }
+
+      const threshold = Number(thresholdSlider.value);
+      thresholdValue.textContent = threshold;
+
+      const grayImageData = createImageDataFromGrayArray(grayscalePixels, imageWidth, imageHeight);
+      const upperClampImageData = createImageDataFromGrayArray(
+        grayscalePixels,
+        imageWidth,
+        imageHeight,
+        (value) => clampUpper(value, threshold)
+      );
+      const lowerClampImageData = createImageDataFromGrayArray(
+        grayscalePixels,
+        imageWidth,
+        imageHeight,
+        (value) => clampLower(value, threshold)
+      );
+
+      grayCtx.putImageData(grayImageData, 0, 0);
+      upperCtx.putImageData(upperClampImageData, 0, 0);
+      lowerCtx.putImageData(lowerClampImageData, 0, 0);
+    }
+
+    function convertTo8BitGrayscale(sourceImage) {
+      const offscreen = document.createElement('canvas');
+      const offCtx = offscreen.getContext('2d', { willReadFrequently: true });
+
+      imageWidth = sourceImage.naturalWidth || sourceImage.width;
+      imageHeight = sourceImage.naturalHeight || sourceImage.height;
+
+      offscreen.width = imageWidth;
+      offscreen.height = imageHeight;
+      offCtx.drawImage(sourceImage, 0, 0, imageWidth, imageHeight);
+
+      const sourceImageData = offCtx.getImageData(0, 0, imageWidth, imageHeight);
+      const src = sourceImageData.data;
+      grayscalePixels = new Uint8ClampedArray(imageWidth * imageHeight);
+
+      for (let i = 0, px = 0; i < src.length; i += 4, px += 1) {
+        const r = src[i];
+        const g = src[i + 1];
+        const b = src[i + 2];
+        const gray = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+        grayscalePixels[px] = gray;
+      }
+
+      setCanvasSizes(imageWidth, imageHeight);
+      renderAll();
+    }
+
+    imageInput.addEventListener('change', (event) => {
+      const file = event.target.files?.[0];
+      if (!file) {
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => convertTo8BitGrayscale(img);
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    thresholdSlider.addEventListener('input', () => {
+      thresholdValue.textContent = thresholdSlider.value;
+    clearPicker();
+      renderAll();
+    });
+
+    canvasWraps.forEach((wrap) => {
+      wrap.addEventListener('mousemove', updatePickerFromCanvasEvent);
+      wrap.addEventListener('mouseleave', clearPicker);
+    });
+
+    thresholdValue.textContent = thresholdSlider.value;
+  </script>
+</body>
+</html>
